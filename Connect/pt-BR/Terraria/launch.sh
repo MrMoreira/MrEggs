@@ -45,17 +45,18 @@ if [ -d "./lib64" ]; then
     chmod -R +rx ./lib64 2>/dev/null || true
 fi
 
-# Diagnóstico preventivo de compatibilidade para Terraria 1.4.6+ (exige glibc e x86_64 para libGNS_Wrapper.so)
+# Compatibilidade automática para Terraria 1.4.6+ (libGNS_Wrapper.so oficial é apenas x86_64 + glibc).
+# Em servidores ARM64 (aarch64) ou containers Alpine (musl), passa -nogns automaticamente para
+# desativar o GNS nativo e rodar 100% via TcpListener nativo do Mono sem crashar.
+EXTRA_ARGS=""
 if [ -f "./lib64/libGNS_Wrapper.so" ]; then
     if [ "$(uname -m)" != "x86_64" ]; then
-        echo "⚠️  [AVISO] Terraria 1.4.6+ possui bibliotecas nativas (libGNS_Wrapper.so) apenas para x86_64 (arquitetura atual: $(uname -m))."
+        echo "ℹ️  [ARM64] Arquitetura $(uname -m) detectada: iniciando com -nogns (modo TCP nativo)."
+        EXTRA_ARGS="-nogns"
     elif [ -f "/etc/alpine-release" ] && [ ! -e "/lib64/ld-linux-x86-64.so.2" ] && [ ! -e "/lib/ld-linux-x86-64.so.2" ]; then
-        echo "╔══════════════════════════════════════════════════════════════════════════════╗"
-        echo "║ ⚠️  AVISO DE IMAGEM DOCKER INCOMPATÍVEL (ALPINE / MUSL DETECTADO)            ║"
-        echo "║ O Terraria 1.4.6+ exige glibc para carregar o libGNS_Wrapper.so!             ║"
-        echo "║ Na aba Startup (Inicialização) do Pterodactyl, troque a Docker Image para:   ║"
-        echo "║   ghcr.io/pterodactyl/yolks:mono_latest                                      ║"
-        echo "╚══════════════════════════════════════════════════════════════════════════════╝"
+        echo "⚠️  [AVISO] Container Alpine (musl) detectado: iniciando com -nogns (modo TCP)."
+        echo "👉 Para ativar GNS/UDP no x86_64, troque a Docker Image na aba Startup para: ghcr.io/pterodactyl/yolks:mono_latest"
+        EXTRA_ARGS="-nogns"
     fi
 fi
 
@@ -67,8 +68,8 @@ if [ "${TERRARIA_VERSION}" = "1.4.4" ] || [ "${TERRARIA_VERSION}" = "144" ]; the
     fi
 else
     if [ "${FAKETIME}" = "1" ] && [ -f "/usr/lib/faketime/libfaketime.so.1" ]; then
-        exec env LD_PRELOAD=/usr/lib/faketime/libfaketime.so.1 FAKETIME="$ANO_DIA" mono --server --gc=sgen -O=all ./TerrariaServer.exe -config serverconfig.txt
+        exec env LD_PRELOAD=/usr/lib/faketime/libfaketime.so.1 FAKETIME="$ANO_DIA" mono --server --gc=sgen -O=all ./TerrariaServer.exe -config serverconfig.txt ${EXTRA_ARGS}
     else
-        exec mono --server --gc=sgen -O=all ./TerrariaServer.exe -config serverconfig.txt
+        exec mono --server --gc=sgen -O=all ./TerrariaServer.exe -config serverconfig.txt ${EXTRA_ARGS}
     fi
 fi
