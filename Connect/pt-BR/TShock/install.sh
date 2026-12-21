@@ -271,7 +271,9 @@ EOF
 install_or_update_tshock() {
     local tag="$1"
     local download_url="$2"
-    local tmp_dir="/tmp/tshock_pkg_$$"
+    # Usa o disco do servidor (/mnt/server na instalação, /home/container em runtime)
+    # em vez de /tmp (tmpfs de 100 MiB no Wings, que lota durante a extração do TShock 6.x!)
+    local tmp_dir="$(pwd)/.tshock_tmp"
 
     echo ""
     echo -e "${CYAN}╔═══════════════════════════════════════════════════════════════╗${RESET}"
@@ -295,11 +297,12 @@ install_or_update_tshock() {
 
     show_loading "Extraindo pacote..."
     mkdir -p "${tmp_dir}/extracted"
-    unzip -oq "${tmp_dir}/tshock.zip" -d "${tmp_dir}/extracted" || {
+    unzip -oq "${tmp_dir}/tshock.zip" -d "${tmp_dir}/extracted" < /dev/null || {
         echo -e "${RED}❌ Falha ao descompactar tshock.zip${RESET}"
         rm -rf "${tmp_dir}"
         return 1
     }
+    rm -f "${tmp_dir}/tshock.zip"
 
     # TShock 6.x empacota um .tar dentro do .zip; versões antigas vêm direto no .zip
     local inner_tar
@@ -311,6 +314,7 @@ install_or_update_tshock() {
             rm -rf "${tmp_dir}"
             return 1
         }
+        rm -f "${inner_tar}"
     else
         mv "${tmp_dir}/extracted" "${tmp_dir}/payload"
     fi
