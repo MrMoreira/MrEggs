@@ -9,14 +9,15 @@ if [ -d "./lib64" ]; then
     chmod -R +rx ./lib64 2>/dev/null || true
 fi
 
-EXTRA_ARGS=""
+# Disable UPnP by default in containers/VPS (ports are already forwarded by Pterodactyl/Node)
+EXTRA_ARGS="-noupnp"
 if [ -f "./lib64/libGNS_Wrapper.so" ]; then
     if [ "$(uname -m)" != "x86_64" ]; then
         echo "ℹ️  [ARM64] Architecture $(uname -m) detected: starting with -nogns (native TCP mode)."
-        EXTRA_ARGS="-nogns"
+        EXTRA_ARGS="${EXTRA_ARGS} -nogns"
     elif [ -f "/etc/alpine-release" ] && [ ! -e "/lib64/ld-linux-x86-64.so.2" ] && [ ! -e "/lib/ld-linux-x86-64.so.2" ]; then
         echo "⚠️  [WARNING] Alpine (musl) container detected: starting with -nogns (TCP mode)."
-        EXTRA_ARGS="-nogns"
+        EXTRA_ARGS="${EXTRA_ARGS} -nogns"
     fi
 fi
 

@@ -45,18 +45,21 @@ if [ -d "./lib64" ]; then
     chmod -R +rx ./lib64 2>/dev/null || true
 fi
 
+# Desativa UPnP por padrão em containers/VPS (a porta já é aberta pelo Pterodactyl/Node),
+# evitando o aviso falso "Automatic port forwarding failed" / "O redirecionamento automático de portas falhou".
+EXTRA_ARGS="-noupnp"
+
 # Compatibilidade automática para Terraria 1.4.6+ (libGNS_Wrapper.so oficial é apenas x86_64 + glibc).
 # Em servidores ARM64 (aarch64) ou containers Alpine (musl), passa -nogns automaticamente para
 # desativar o GNS nativo e rodar 100% via TcpListener nativo do Mono sem crashar.
-EXTRA_ARGS=""
 if [ -f "./lib64/libGNS_Wrapper.so" ]; then
     if [ "$(uname -m)" != "x86_64" ]; then
         echo "ℹ️  [ARM64] Arquitetura $(uname -m) detectada: iniciando com -nogns (modo TCP nativo)."
-        EXTRA_ARGS="-nogns"
+        EXTRA_ARGS="${EXTRA_ARGS} -nogns"
     elif [ -f "/etc/alpine-release" ] && [ ! -e "/lib64/ld-linux-x86-64.so.2" ] && [ ! -e "/lib/ld-linux-x86-64.so.2" ]; then
         echo "⚠️  [AVISO] Container Alpine (musl) detectado: iniciando com -nogns (modo TCP)."
         echo "👉 Para ativar GNS/UDP no x86_64, troque a Docker Image na aba Startup para: ghcr.io/pterodactyl/yolks:mono_latest"
-        EXTRA_ARGS="-nogns"
+        EXTRA_ARGS="${EXTRA_ARGS} -nogns"
     fi
 fi
 
