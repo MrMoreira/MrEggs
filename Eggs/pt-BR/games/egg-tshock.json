@@ -1,0 +1,174 @@
+{
+    "_comment": "DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PTERODACTYL PANEL - PTERODACTYL.IO",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
+    },
+    "exported_at": "2026-12-21T12:45:00-03:00",
+    "name": "Terraria TShock",
+    "author": "contato@mrmoreira.com",
+    "description": "💎 Egg: Terraria TShock (MrMoreira Hosting)\r\n⚙️ Versão: 2.0\r\n❓ O que é: TShock é um servidor dedicado avançado para Terraria com suporte a plugins, permissões, grupos, anti-cheat e comandos administrativos.\r\n\r\n🪄 Destaques:\r\n• 100% nativo em ARM64 (aarch64) e AMD64 (x86_64) — sem emulação e sem Mono.\r\n• Inicialização ultrarrápida com exec direto no binário TShock.Server.\r\n• Scripts dinâmicos auto-atualizáveis (sem precisar reinstalar servidores antigos).\r\n• Atualiza preservando mundos, banco SQLite, configs e plugins.\r\n• Suporte automático a TShock 6.x (.NET 9) e 5.x (.NET 8/6).\r\n• -noupnp ativado por padrão e detecção de servidor online em todos os idiomas.\r\n\r\n👑 MrMoreira Hosting: https://mrmoreira.com",
+    "features": null,
+    "docker_images": {
+        "DotNet 9 - TShock 6 Recomendado": "ghcr.io\/pterodactyl\/yolks:dotnet_9",
+        "DotNet 8 - TShock 5": "ghcr.io\/pterodactyl\/yolks:dotnet_8",
+        "DotNet 6 - Legacy": "ghcr.io\/pterodactyl\/yolks:dotnet_6"
+    },
+    "file_denylist": [],
+    "startup": ".\/start.sh",
+    "config": {
+        "files": "{\r\n    \"serverconfig.txt\": {\r\n        \"parser\": \"file\",\r\n        \"find\": {\r\n            \"worldpath=\": \"worldpath=\/home\/container\/saves\/Worlds\",\r\n            \"worldname=\": \"worldname={{server.build.env.WORLD_NAME}}\",\r\n            \"world=\": \"world=\/home\/container\/saves\/Worlds\/{{server.build.env.WORLD_NAME}}.wld\",\r\n            \"banlist=\": \"banlist=\/home\/container\/banlist.txt\",\r\n            \"difficulty=\": \"difficulty={{server.build.env.DIFFICULTY}}\",\r\n            \"autocreate=\": \"autocreate={{server.build.env.WORLD_SIZE}}\",\r\n            \"port=\": \"port={{server.build.default.port}}\",\r\n            \"maxplayers=\": \"maxplayers={{server.build.env.MAX_PLAYERS}}\",\r\n            \"motd=\": \"motd={{server.build.env.MOTD}}\",\r\n            \"password=\": \"password={{server.build.env.PASSWORD}}\",\r\n            \"secure=\": \"secure={{server.build.env.SECURE}}\",\r\n            \"seed=\": \"seed={{server.build.env.SEED}}\",\r\n            \"language=\": \"language={{server.build.env.LANGUAGE}}\",\r\n            \"slowliquids=\": \"slowliquids={{server.build.env.OPTIMIZE}}\",\r\n            \"npcstream=\": \"npcstream={{server.build.env.NPCSTREAM}}\",\r\n            \"upnp=\": \"upnp=0\"\r\n        }\r\n    }\r\n}",
+        "startup": "{\r\n    \"done\": [\r\n        \"Type 'help' for a list of commands\",\r\n        \"Digite 'help' para consultar uma lista de comandos\",\r\n        \"Escribe 'help' para ver una lista de comandos\",\r\n        \"Digita 'help' per un elenco di comandi\",\r\n        \"Tapez \u00ab help \u00bb\",\r\n        \"Gib \u201ehelp\u201c\",\r\n        \"\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u00abhelp\u00bb\",\r\n        \"Wpisz \u201ehelp\u201d\",\r\n        \"\u8f93\u5165\u201chelp\u201d\"\r\n    ]\r\n}",
+        "logs": "{}",
+        "stop": "exit"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!\/bin\/bash\r\nmkdir -p \/mnt\/server\r\ncd \/mnt\/server\r\napk add --no-cache curl unzip tar jq bash 2>\/dev\/null || true\r\ncurl -sSL https:\/\/raw.githubusercontent.com\/MrMoreira\/MrEggs\/refs\/heads\/main\/Connect\/pt-BR\/TShock\/install.sh -o \/tmp\/install.sh\r\nbash \/tmp\/install.sh\r\ncurl -sSL https:\/\/raw.githubusercontent.com\/MrMoreira\/MrEggs\/refs\/heads\/main\/Connect\/pt-BR\/TShock\/start.sh -o start.sh\r\nchmod a+x .\/start.sh",
+            "container": "ghcr.io\/ashu11-a\/installers:alpine",
+            "entrypoint": "bash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Vers\u00e3o do TShock",
+            "description": "Vers\u00e3o do TShock que ser\u00e1 utilizada.\r\n\r\nUse \"latest\" para sempre a mais recente ou a tag espec\u00edfica (ex: v6.2.1 ou v6.1.0).\r\nReleases: https:\/\/github.com\/Pryaxis\/TShock\/releases",
+            "env_variable": "TSHOCK_VERSION",
+            "default_value": "latest",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:40",
+            "field_type": "text"
+        },
+        {
+            "name": "Atualiza\u00e7\u00e3o Autom\u00e1tica",
+            "description": "Atualiza automaticamente o TShock para a vers\u00e3o mais recente ao iniciar (preservando mundos, configs e plugins).\r\n\r\nOp\u00e7\u00f5es: 0 (desativado), 1 (ativado)",
+            "env_variable": "AUTO_UPDATE",
+            "default_value": "0",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|numeric|in:0,1",
+            "field_type": "text"
+        },
+        {
+            "name": "Nome do mundo",
+            "description": "O nome para o arquivo do mundo.",
+            "env_variable": "WORLD_NAME",
+            "default_value": "world",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:80",
+            "field_type": "text"
+        },
+        {
+            "name": "Tamanho do mundo",
+            "description": "Define o tamanho do mundo: 1 (pequeno), 2 (m\u00e9dio), 3 (grande).",
+            "env_variable": "WORLD_SIZE",
+            "default_value": "2",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|numeric|in:1,2,3",
+            "field_type": "text"
+        },
+        {
+            "name": "M\u00e1ximo de jogadores",
+            "description": "O n\u00famero m\u00e1ximo de jogadores que o servidor ir\u00e1 manter.",
+            "env_variable": "MAX_PLAYERS",
+            "default_value": "16",
+            "user_viewable": true,
+            "user_editable": false,
+            "rules": "required|numeric|max:255",
+            "field_type": "text"
+        },
+        {
+            "name": "Idioma",
+            "description": "Define o idioma do servidor.\r\nEnglish = en-US, German = de-DE, Italian = it-IT, French = fr-FR, Spanish = es-ES, Russian = ru-RU, Chinese = zh-Hans, Portuguese = pt-BR, Polish = pl-PL",
+            "env_variable": "LANGUAGE",
+            "default_value": "pt-BR",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:en-US,pt-BR,de-DE,it-IT,fr-FR,es-ES,ru-RU,zh-Hans,pl-PL",
+            "field_type": "text"
+        },
+        {
+            "name": "Dificuldade",
+            "description": "Dificuldade do mundo.\r\n\r\nOp\u00e7\u00f5es: 0 (normal), 1 (expert), 2 (master), 3 (journey)",
+            "env_variable": "DIFFICULTY",
+            "default_value": "0",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|numeric|in:0,1,2,3",
+            "field_type": "text"
+        },
+        {
+            "name": "MOTD",
+            "description": "Mensagem do dia exibida ao conectar.",
+            "env_variable": "MOTD",
+            "default_value": "Bem-vindo ao servidor TShock!",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:128",
+            "field_type": "text"
+        },
+        {
+            "name": "Seed",
+            "description": "Especifica a semente do mundo (opcional).",
+            "env_variable": "SEED",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:40",
+            "field_type": "text"
+        },
+        {
+            "name": "Otimizar l\u00edquidos",
+            "description": "Reduz o processamento simult\u00e2neo de l\u00edquidos em movimento (slowliquids). Ajuda a reduzir lag.",
+            "env_variable": "OPTIMIZE",
+            "default_value": "0",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|numeric|in:0,1",
+            "field_type": "text"
+        },
+        {
+            "name": "Seguran\u00e7a",
+            "description": "Prote\u00e7\u00e3o extra contra fraudes nativa do Terraria (pode causar kick em conex\u00f5es inst\u00e1veis).",
+            "env_variable": "SECURE",
+            "default_value": "0",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|numeric|in:0,1",
+            "field_type": "text"
+        },
+        {
+            "name": "Senha do servidor",
+            "description": "Define a senha do servidor (deixe vazio para sem senha).",
+            "env_variable": "PASSWORD",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:40",
+            "field_type": "text"
+        },
+        {
+            "name": "NPCStream",
+            "description": "Reduz saltos de inimigos (0 = desativado, 1-60 = mais frequente, usa mais banda).",
+            "env_variable": "NPCSTREAM",
+            "default_value": "0",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|int|between:0,60",
+            "field_type": "text"
+        },
+        {
+            "name": "Flags extras",
+            "description": "Par\u00e2metros adicionais opcionais passados ao TShock.Server (ex: -ignoreversion).",
+            "env_variable": "EXTRA_ARGS",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:120",
+            "field_type": "text"
+        }
+    ]
+}
