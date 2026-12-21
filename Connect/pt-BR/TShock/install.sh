@@ -80,63 +80,123 @@ show_loading() {
     printf "\r${GREEN}✓${RESET} ${WHITE}${message}${RESET}\n"
 }
 
-# Busca JSON do release no GitHub (latest ou tag específica)
+# Busca JSON do release no GitHub salvando em arquivo temporário (evita bugs de echo/escape com JSON grande)
+# Retorna o caminho do arquivo JSON em stdout; em caso de falha retorna vazio.
 fetch_release_json() {
     local target="$1"
+    local out_file="/tmp/tshock_release_$$.json"
+    rm -f "${out_file}" 2>/dev/null || true
+
+    local api_url=""
     if [ -z "${target}" ] || [ "${target}" = "latest" ]; then
-        curl -fsSL --max-time 10 "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null
+        api_url="https://api.github.com/repos/${REPO}/releases/latest"
     else
-        # Aceita tanto "6.2.1" quanto "v6.2.1"
         local tag="${target}"
         case "${tag}" in
             v*) ;;
             *) tag="v${tag}" ;;
         esac
-        local resp
-        resp=$(curl -fsSL --max-time 10 "https://api.github.com/repos/${REPO}/releases/tags/${tag}" 2>/dev/null)
-        if [ -z "${resp}" ]; then
-            resp=$(curl -fsSL --max-time 10 "https://api.github.com/repos/${REPO}/releases/tags/${target}" 2>/dev/null)
-        fi
-        echo "${resp}"
+        api_url="https://api.github.com/repos/${REPO}/releases/tags/${tag}"
     fi
+
+    if curl -fsSL --connect-timeout 10 --max-time 25 --retry 2 --retry-delay 2 \
+        -H "Accept: application/vnd.github+json" \
+        -H "User-Agent: MrEggs-TShock-Installer" \
+        "${api_url}" -o "${out_file}" 2>/dev/null && [ -s "${out_file}" ]; then
+        echo "${out_file}"
+        return 0
+    fi
+
+    # Se tag com prefixo "v" falhou, tenta a tag literal
+    if [ -n "${target}" ] && [ "${target}" != "latest" ]; then
+        if curl -fsSL --connect-timeout 10 --max-time 25 \
+            -H "Accept: application/vnd.github+json" \
+            -H "User-Agent: MrEggs-TShock-Installer" \
+            "https://api.github.com/repos/${REPO}/releases/tags/${target}" -o "${out_file}" 2>/dev/null && [ -s "${out_file}" ]; then
+            echo "${out_file}"
+            return 0
+        fi
+    fi
+
+    # Fallback sem API (sem rate-limit do GitHub): descobre a tag pelo redirect de /releases/latest
+    if [ -z "${target}" ] || [ "${target}" = "latest" ]; then
+        local latest_url latest_tag
+        latest_url=$(curl -fsSIL --connect-timeout 10 --max-time 15 -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest" 2>/dev/null)
+        latest_tag="${latest_url##*/}"
+        if [ -n "${latest_tag}" ] && [ "${latest_tag}" != "latest" ]; then
+            # Tenta baixar a lista HTML de assets expandidos ou API da tag
+            if curl -fsSL --connect-timeout 10 --max-time 20 "https://github.com/${REPO}/releases/expanded_assets/${latest_tag}" -o "${out_file}.html" 2>/dev/null && [ -s "${out_file}.html" ]; then
+                echo "HTML:${latest_tag}:${out_file}.html"
+                return 0
+            fi
+        fi
+    fi
+
+    rm -f "${out_file}" 2>/dev/null || true
+    return 1
 }
 
-# Extrai tag e URL de download nativa usando jq (ou fallback em python3/grep)
+# Extrai tag e URL de download nativa a partir do arquivo retornado por fetch_release_json
 parse_release_info() {
-    local json="$1"
+    local src="$1"
     local arch="$2"
+
+    [ -z "${src}" ] && return 1
+
+    # Modo fallback HTML (sem API / sem rate-limit)
+    case "${src}" in
+        HTML:*)
+            local rest="${src#HTML:}"
+            local tag="${rest%%:*}"
+            local html_file="${rest#*:}"
+            local rel_path
+            rel_path=$(grep -oE "/${REPO}/releases/download/[^\"]*${arch}-Release\.zip" "${html_file}" 2>/dev/null | head -1)
+            [ -z "${rel_path}" ] && rel_path=$(grep -oE "/${REPO}/releases/download/[^\"]*${arch}[^\"]*\.zip" "${html_file}" 2>/dev/null | head -1)
+            rm -f "${html_file}" 2>/dev/null || true
+            [ -n "${rel_path}" ] && echo "${tag}|https://github.com${rel_path}"
+            return 0
+            ;;
+    esac
+
+    if [ ! -s "${src}" ]; then
+        return 1
+    fi
+
+    local tag="" url=""
     if command -v jq >/dev/null 2>&1; then
-        local tag url
-        tag=$(echo "${json}" | jq -r '.tag_name // empty')
-        url=$(echo "${json}" | jq -r --arg arch "${arch}" '.assets[]? | select(.name | test($arch + "-Release\\.zip$"; "i")) | .browser_download_url' | head -1)
+        tag=$(jq -r '.tag_name // empty' "${src}" 2>/dev/null)
+        url=$(jq -r --arg arch "${arch}" '.assets[]? | select(.name | test($arch + "-Release\\.zip$"; "i")) | .browser_download_url' "${src}" 2>/dev/null | head -1)
         if [ -z "${url}" ]; then
-            url=$(echo "${json}" | jq -r --arg arch "${arch}" '.assets[]? | select(.name | test($arch; "i")) | .browser_download_url' | head -1)
+            url=$(jq -r --arg arch "${arch}" '.assets[]? | select(.name | test($arch; "i")) | .browser_download_url' "${src}" 2>/dev/null | head -1)
         fi
-        echo "${tag}|${url}"
     elif command -v python3 >/dev/null 2>&1; then
-        echo "${json}" | python3 -c "
+        local py_out
+        py_out=$(python3 -c "
 import sys, json, re
-d = json.load(sys.stdin)
+d = json.load(open(sys.argv[1]))
 tag = d.get('tag_name', '')
 assets = d.get('assets', [])
-arch = '${arch}'
+arch = sys.argv[2]
 url = next((a['browser_download_url'] for a in assets if re.search(arch + r'-Release\.zip$', a['name'], re.I)), '')
 if not url:
     url = next((a['browser_download_url'] for a in assets if arch.lower() in a['name'].lower()), '')
 print(f'{tag}|{url}')
-" 2>/dev/null
+" "${src}" "${arch}" 2>/dev/null)
+        tag="${py_out%%|*}"
+        url="${py_out#*|}"
     else
-        local tag url
-        tag=$(echo "${json}" | grep -oE '"tag_name"\s*:\s*"[^"]+"' | head -1 | cut -d'"' -f4)
-        url=$(echo "${json}" | grep -oE "\"browser_download_url\"\s*:\s*\"[^\"]*${arch}[^\"]*\.zip\"" | head -1 | cut -d'"' -f4)
-        echo "${tag}|${url}"
+        tag=$(grep -oE '"tag_name"\s*:\s*"[^"]+"' "${src}" 2>/dev/null | head -1 | cut -d'"' -f4)
+        url=$(grep -oE "\"browser_download_url\"\s*:\s*\"[^\"]*${arch}[^\"]*\.zip\"" "${src}" 2>/dev/null | head -1 | cut -d'"' -f4)
     fi
+
+    rm -f "${src}" 2>/dev/null || true
+    [ -n "${tag}" ] && echo "${tag}|${url}"
 }
 
 get_latest_tshock_release() {
-    local json
-    json=$(fetch_release_json "latest")
-    [ -n "${json}" ] && parse_release_info "${json}" "${ARCH_ASSET}"
+    local src
+    src=$(fetch_release_json "latest")
+    [ -n "${src}" ] && parse_release_info "${src}" "${ARCH_ASSET}"
 }
 
 get_installed_version() {
@@ -226,7 +286,7 @@ install_or_update_tshock() {
     [ -f "./serverconfig.txt" ] && cp -f ./serverconfig.txt "${tmp_dir}/serverconfig.txt.bak" 2>/dev/null
 
     echo -e "${CYAN}⬇${RESET}  ${WHITE}Baixando TShock ${GREEN}${tag}${WHITE} (${CYAN}${ARCH_ASSET}${WHITE})...${RESET}"
-    if ! curl -fSL --progress-bar "${download_url}" -o "${tmp_dir}/tshock.zip"; then
+    if ! curl -fSL --connect-timeout 10 --max-time 180 --retry 2 --retry-delay 2 "${download_url}" -o "${tmp_dir}/tshock.zip"; then
         echo -e "${RED}❌ Falha ao baixar: ${download_url}${RESET}"
         rm -rf "${tmp_dir}"
         return 1
@@ -311,16 +371,25 @@ if [ -d "/mnt/server" ] && [ -w "/mnt/server" ] && [ ! -f "./TShock.Server" ]; t
     echo ""
     echo -e "  ${WHITE}🧠 Arquitetura nativa: ${GREEN}${HOST_ARCH}${RESET} ${BLUE}(${ARCH_ASSET})${RESET}"
 
+    # Instala dependências apenas se estiverem faltando (evita atraso/log duplicado)
     if command -v apk >/dev/null 2>&1; then
-        apk add --no-cache curl unzip tar jq bash 2>/dev/null || true
+        MISSING_PKGS=""
+        for cmd in curl unzip tar jq bash; do
+            command -v "${cmd}" >/dev/null 2>&1 || MISSING_PKGS="${MISSING_PKGS} ${cmd}"
+        done
+        if [ -n "${MISSING_PKGS}" ]; then
+            echo -e "  ${CYAN}📦 Instalando dependências:${WHITE}${MISSING_PKGS}${RESET}"
+            apk add --no-cache ${MISSING_PKGS} 2>/dev/null || true
+        fi
     fi
 
     cd /mnt/server || exit 1
     mkdir -p logs saves/Worlds ServerPlugins tshock
 
     TARGET_VER="${TSHOCK_VERSION:-latest}"
-    RELEASE_JSON=$(fetch_release_json "${TARGET_VER}")
-    RELEASE_INFO=$(parse_release_info "${RELEASE_JSON}" "${ARCH_ASSET}")
+    echo -e "  ${CYAN}🔎 Buscando release '${TARGET_VER}' no GitHub (${ARCH_ASSET})...${RESET}"
+    RELEASE_SRC=$(fetch_release_json "${TARGET_VER}")
+    RELEASE_INFO=$(parse_release_info "${RELEASE_SRC}" "${ARCH_ASSET}")
     RELEASE_TAG="${RELEASE_INFO%%|*}"
     RELEASE_URL="${RELEASE_INFO#*|}"
 
@@ -328,6 +397,7 @@ if [ -d "/mnt/server" ] && [ -w "/mnt/server" ] && [ ! -f "./TShock.Server" ]; t
         echo -e "${RED}❌ Não foi possível encontrar build ${ARCH_ASSET} para '${TARGET_VER}'.${RESET}"
         exit 2
     fi
+    echo -e "  ${GREEN}✓${RESET} ${WHITE}Release encontrado: ${GREEN}${RELEASE_TAG}${RESET}"
 
     install_or_update_tshock "${RELEASE_TAG}" "${RELEASE_URL}" || exit 2
     ensure_dynamic_start_script
